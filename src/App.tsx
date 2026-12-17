@@ -1158,7 +1158,11 @@ const App: React.FC = () => {
   const showChat = viewMode !== ViewMode.PREVIEW;
   const showPreview = viewMode !== ViewMode.CHAT;
 
-  const modelPicker = (
+  // The top bar picker sits at the right edge, so its popover opens right
+  // aligned. The dashboard row sits at the left edge, so its popover opens
+  // left aligned — right aligned there would slide under the sidebar on
+  // narrower windows.
+  const renderModelPicker = (align: 'left' | 'right') => (
     <ModelPicker
       provider={provider}
       onProviderChange={handleProviderChange}
@@ -1169,7 +1173,7 @@ const App: React.FC = () => {
       savedProviders={savedProviders}
       hasUserKey={hasUserKey}
       onManageProviders={() => setPanel('settings')}
-      align="right"
+      align={align}
     />
   );
 
@@ -1233,7 +1237,7 @@ const App: React.FC = () => {
           viewMode={viewMode}
           onViewModeChange={setViewMode}
           onOpenMobileNav={() => setMobileNavOpen(true)}
-          modelPicker={modelPicker}
+          modelPicker={renderModelPicker('right')}
           onPublish={() => togglePanel('publish')}
           isPublishing={isPublishing}
           showViews={!isDashboard}
@@ -1262,7 +1266,7 @@ const App: React.FC = () => {
               onSiteModeChange={setSiteMode}
               onUseTemplate={handleUseTemplate}
               hasKey={hasKey}
-              modelPicker={modelPicker}
+              modelPicker={renderModelPicker('left')}
               onImportProject={() => projectInputRef.current?.click()}
               initialLink={seed?.link}
               initialAttachments={seed?.attachments}
