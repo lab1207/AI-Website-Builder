@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   countLines,
   describeVersion,
   diffFiles,
   diffLines,
+  writeHistory,
+  type VersionSnapshot,
 } from './versionHistory';
 
 describe('diffLines', () => {
@@ -107,5 +109,72 @@ describe('describeVersion', () => {
 
   it('has a final fallback', () => {
     expect(describeVersion('', '   ')).toBe('Version');
+  });
+});
+
+describe('writeHistory', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('drops the oldest snapshots when storage is full instead of losing history', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          if (value.length > 600) throw new Error('QuotaExceededError');
+          store.set(key, value);
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+      },
+    });
+
+    const snapshots: VersionSnapshot[] = Array.from({ length: 6 }, (_, index) => ({
+      id: `v${index}`,
+      label: `Version ${index}`,
+      files: { 'index.html': 'x'.repeat(100) },
+      createdAt: index,
+    }));
+
+    writeHistory(snapshots);
+
+    const saved = JSON.parse(
+      store.get('ai-website-builder:history:v1') ?? '[]',
+    ) as VersionSnapshot[];
+    expect(saved.length).toBeGreaterThan(0);
+    expect(saved.length).toBeLessThan(snapshots.length);
+    // The newest snapshot is kept; the oldest ones were dropped to fit.
+    expect(saved[0].id).toBe('v0');
+    expect(saved.at(-1)?.id).not.toBe('v5');
+  });
+
+  it('keeps the whole history when it fits', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+      },
+    });
+
+    const snapshots: VersionSnapshot[] = [
+      { id: 'v0', label: 'New', files: { 'index.html': 'a' }, createdAt: 1 },
+      { id: 'v1', label: 'Old', files: { 'index.html': 'b' }, createdAt: 0 },
+    ];
+
+    writeHistory(snapshots);
+
+    const saved = JSON.parse(
+      store.get('ai-website-builder:history:v1') ?? '[]',
+    ) as VersionSnapshot[];
+    expect(saved).toEqual(snapshots);
   });
 });

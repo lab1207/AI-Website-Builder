@@ -39,16 +39,28 @@ export function readHistory(): VersionSnapshot[] {
   }
 }
 
-/** Saves the history, keeping only the most recent entries. */
+/**
+ * Saves the history, keeping only the most recent entries.
+ *
+ * A full history can exceed the browser's storage quota on big projects. When
+ * that happens the oldest snapshots are dropped one at a time and the write
+ * is retried, so recent history always survives instead of the whole write
+ * failing silently.
+ */
 export function writeHistory(versions: VersionSnapshot[]): void {
-  try {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(versions.slice(0, MAX_VERSIONS)),
-    );
-  } catch {
-    // Storage can be full or blocked. History is a convenience, not a
-    // requirement, so a failure here should never break the app.
+  for (
+    let list = versions.slice(0, MAX_VERSIONS);
+    list.length > 0;
+    list = list.slice(0, -1)
+  ) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      return;
+    } catch {
+      // Storage is full: drop the oldest snapshot and retry. If storage is
+      // blocked entirely the loop runs out and gives up quietly; whatever
+      // was saved last stays as it is.
+    }
   }
 }
 

@@ -124,7 +124,7 @@ const mapMessageToContent = (msg: Message): Content => {
   (msg.attachments ?? []).forEach((att) => {
     if (att.type === 'text') {
       parts.push({
-        text: `<attached_file name="${att.name ?? 'reference'}">\n${att.content}\n</attached_file>`,
+        text: `<attached_file name="${(att.name ?? 'reference').replace(/"/g, "'")}">\n${att.content}\n</attached_file>`,
       });
       return;
     }
@@ -227,7 +227,7 @@ export const sendMessageToGemini = async (
     attachments.forEach(att => {
       if (att.type === 'text') {
         parts.push({
-          text: `<attached_file name="${att.name ?? 'reference'}">\n${att.content}\n</attached_file>`,
+          text: `<attached_file name="${(att.name ?? 'reference').replace(/"/g, "'")}">\n${att.content}\n</attached_file>`,
         });
         return;
       }
@@ -249,7 +249,9 @@ export const sendMessageToGemini = async (
     
     for await (const chunk of result) {
       if (abortSignal?.aborted) {
-        break;
+        // Surface the stop as a real AbortError so the UI treats the run as
+        // stopped instead of finishing it in the background.
+        throw new DOMException('Aborted', 'AbortError');
       }
       const text = (chunk as GenerateContentResponse).text;
       if (text) {
@@ -258,6 +260,9 @@ export const sendMessageToGemini = async (
       }
     }
   } catch (error) {
+    // A user-initiated stop must reach the caller as an AbortError, not as a
+    // generic failure or a completed build.
+    if ((error as Error)?.name === 'AbortError') throw error;
     console.error("Gemini API Error:", error);
     const raw = error instanceof Error ? error.message : String(error);
     let detail = raw;

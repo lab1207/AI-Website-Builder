@@ -163,4 +163,17 @@ describe('buildPreviewDocument', () => {
     expect(bundled).toContain('<\\/script');
     expect(bundled).not.toContain('"</script>"');
   });
+
+  it('keeps dollar-sign replacement patterns in inlined code verbatim', () => {
+    const files = {
+      'index.html': '<html><body><script src="script.js"></script></body></html>',
+      'script.js': "text.replace(/a/g, '$&') + $'x' + $`y`",
+    };
+
+    const bundled = bundleHtml(files);
+
+    expect(bundled).toContain("text.replace(/a/g, '$&')");
+    expect(bundled).toContain("$'x'");
+    expect(bundled).toContain('$`y`');
+  });
 });

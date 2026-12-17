@@ -1,5 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseGeneratedFiles } from '../lib/generation';
+
+/*
+ * The Gemini SDK is imported on demand inside the service. Mocking it here
+ * lets the tests drive the streaming loop without touching the network.
+ */
+const createChat = vi.fn();
+vi.mock('@google/genai', () => ({
+  GoogleGenAI: class {
+    chats = {
+      create: (...args: unknown[]) => createChat(...args),
+    };
+  },
+}));
+
+import { resetChat, sendMessageToGemini } from './geminiService';
 
 describe('parseGeneratedFiles', () => {
   it('returns an empty map when there are no file markers', () => {
@@ -63,5 +78,60 @@ describe('parseGeneratedFiles', () => {
   it('keeps file names with dots and dashes', () => {
     const files = parseGeneratedFiles('__FILE: my-page.v2.html__\nhello');
     expect(files['my-page.v2.html']).toBe('hello');
+  });
+});
+
+describe('sendMessageToGemini stop handling', () => {
+  beforeEach(() => {
+    resetChat();
+    createChat.mockReset();
+  });
+
+  it('rejects with an AbortError when the run is stopped mid-stream', async () => {
+    const controller = new AbortController();
+    createChat.mockReturnValue({
+      sendMessageStream: async function* () {
+        yield { text: 'partial' };
+        controller.abort();
+        yield { text: ' more' };
+      },
+    });
+
+    await expect(
+      sendMessageToGemini(
+        'hi',
+        [],
+        [],
+        () => undefined,
+        'system',
+        false,
+        undefined,
+        controller.signal,
+        'test-key',
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('resolves normally when the stream completes', async () => {
+    createChat.mockReturnValue({
+      sendMessageStream: async function* () {
+        yield { text: 'one' };
+        yield { text: ' two' };
+      },
+    });
+
+    const text = await sendMessageToGemini(
+      'hi',
+      [],
+      [],
+      () => undefined,
+      'system',
+      false,
+      undefined,
+      undefined,
+      'test-key',
+    );
+
+    expect(text).toBe('one two');
   });
 });

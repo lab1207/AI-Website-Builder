@@ -75,10 +75,12 @@ export function bundleHtml(
       `<link[^>]+href=["'](?:\\./)?${escapeRegExp(filename)}["'][^>]*>`,
       'gi',
     );
+    // A function replacement keeps `$&`, `$'` and friends in the generated
+    // CSS verbatim instead of letting replace() interpret them as patterns.
     if (linkPattern.test(content)) {
-      content = content.replace(linkPattern, `<style>${safeInline(source, 'style')}</style>`);
+      content = content.replace(linkPattern, () => `<style>${safeInline(source, 'style')}</style>`);
     } else if (!filename.endsWith('print.css')) {
-      content = content.replace('</head>', `<style>${safeInline(source, 'style')}</style></head>`);
+      content = content.replace('</head>', () => `<style>${safeInline(source, 'style')}</style></head>`);
     }
   }
 
@@ -92,12 +94,12 @@ export function bundleHtml(
     if (scriptPattern.test(content)) {
       content = content.replace(
         scriptPattern,
-        `<script>${safeInline(source, 'script')}</script>`,
+        () => `<script>${safeInline(source, 'script')}</script>`,
       );
     } else {
       content = content.replace(
         '</body>',
-        `<script>${safeInline(source, 'script')}</script></body>`,
+        () => `<script>${safeInline(source, 'script')}</script></body>`,
       );
     }
   }
