@@ -70,7 +70,11 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 3000,
-      host: true,
+      // host: true binds the dev server to every network interface so the app
+      // can be opened from a phone on the same Wi-Fi. That also means anyone
+      // on the network can reach it, so set VITE_DEV_HOST=1 only on trusted
+      // networks; without it the server stays on localhost.
+      host: process.env.VITE_DEV_HOST === '1' ? true : undefined,
     },
     preview: {
       port: 4173,
